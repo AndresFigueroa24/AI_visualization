@@ -1,5 +1,7 @@
 # Phase 2 – What did YOLO26n learn? (AI-aided pair)
 
+Temporary Versions (still German Labels, ...) - New Versions planned for Thursday
+
 Opening the black box of YOLO26n on Pascal VOC2007: how activations evolve through the layers, how the detection head decides, how classes separate in representation space – and what this says about the failure patterns found in Phase I.
 
 ## Files
