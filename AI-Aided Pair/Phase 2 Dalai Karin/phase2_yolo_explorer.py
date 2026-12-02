@@ -60,8 +60,7 @@ DATA_ROOT = SCRIPT_DIR.parent
 DEFAULT_WEIGHTS = DATA_ROOT / "yolo26n.pt" if (DATA_ROOT / "yolo26n.pt").exists() else "yolo26n.pt"
 
 # Transparente Farbskalen: niedrige Werte durchsichtig, damit das Bild sichtbar bleibt
-ACT_SCALE = [[0, "rgba(0,0,0,0)"], [0.35, "rgba(110,0,160,0.35)"], [0.7, "rgba(235,80,40,0.7)"],
-             [1, "rgba(255,235,70,0.92)"]]
+ACT_SCALE = "Inferno"  # deckend; Transparenz über die Deckkraft (Slider in Ansicht 1)
 SCORE_SCALE = [[0, "rgba(0,0,0,0)"], [0.1, "rgba(40,90,200,0.3)"], [0.5, "rgba(30,180,120,0.7)"],
                [1, "rgba(250,230,40,0.95)"]]
 CAM_SCALE = [[0, "rgba(0,0,0,0)"], [0.3, "rgba(200,30,60,0.3)"], [0.7, "rgba(255,120,0,0.7)"],
@@ -220,9 +219,11 @@ def axis_refs(fig, row, col):
     return sp.xaxis.plotly_name.replace("axis", ""), sp.yaxis.plotly_name.replace("axis", "")
 
 
-def image_panel(fig, row, col, rgb, box):
-    """Bild als Hintergrund + GT-Box in einem Subplot."""
+def image_panel(fig, row, col, rgb, box, gray=False):
+    """Bild als Hintergrund + GT-Box in einem Subplot (optional in Graustufen, damit Heatmaps hervortreten)."""
     h, w = rgb.shape[:2]
+    if gray:
+        rgb = np.repeat(rgb.mean(axis=2, keepdims=True), 3, axis=2).astype(np.uint8)
     xr, yr = axis_refs(fig, row, col)
     fig.add_layout_image(dict(source=Image.fromarray(rgb), xref=xr, yref=yr, x=0, y=0, sizex=w, sizey=h,
                               xanchor="left", yanchor="top", sizing="stretch", layer="below"))
@@ -232,7 +233,7 @@ def image_panel(fig, row, col, rgb, box):
     fig.update_yaxes(range=[h, 0], visible=False, scaleanchor=xr, constrain="domain", row=row, col=col)
 
 
-def heat(z, lb, colorscale, zmax=1.0, showscale=False, name="", cbar=None):
+def heat(z, lb, colorscale, zmax=1.0, showscale=False, name="", cbar=None, opacity=1.0):
     """Feature-/Score-Karte als Heatmap in Originalbild-Koordinaten (Zellen bleiben sichtbar)."""
     S = z.shape[0]
     stride = IMGSZ / S
@@ -241,7 +242,8 @@ def heat(z, lb, colorscale, zmax=1.0, showscale=False, name="", cbar=None):
     return go.Heatmap(z=z, x0=(0.5 * stride - lb["left"]) / lb["r"], dx=stride / lb["r"],
                       y0=(0.5 * stride - lb["top"]) / lb["r"], dy=stride / lb["r"],
                       zmin=0, zmax=zmax, colorscale=colorscale, showscale=showscale, colorbar=cbar,
-                      zsmooth=False, name=name, hovertemplate=f"{name} %{{z:.2f}}<extra></extra>")
+                      zsmooth=False, name=name, opacity=opacity,
+                      hovertemplate=f"{name} %{{z:.2f}}<extra></extra>")
 
 
 def play_controls(labels, prefix, duration=450):
@@ -252,14 +254,19 @@ def play_controls(labels, prefix, duration=450):
     menus = [dict(type="buttons", showactive=False, x=0, y=-0.02, xanchor="right", yanchor="top",
                   pad=dict(t=40, r=10),
                   buttons=[dict(label="▶", method="animate",
-                                args=[None, dict(frame=dict(duration=duration, redraw=True), fromcurrent=True)]),
+                                # mode/transition wie beim Slider: Heatmaps lassen sich nicht überblenden,
+                                # mit Plotlys Standard-Überblendung verschwinden sie beim Abspielen
+                                args=[None, dict(mode="immediate", fromcurrent=True,
+                                                 frame=dict(duration=duration, redraw=True),
+                                                 transition=dict(duration=0))]),
                            dict(label="⏸", method="animate",
-                                args=[[None], dict(mode="immediate", frame=dict(duration=0, redraw=False))])])]
+                                args=[[None], dict(mode="immediate", frame=dict(duration=0, redraw=False),
+                                                   transition=dict(duration=0))])])]
     return sliders, menus
 
 
 # ----------------------------------------------------------------------------- Ansicht 1: Durch das Netz
-def fig_layer_flow(res, obj, info):
+def fig_layer_flow(res, obj, info, alpha=0.6, gray=True):
     box = obj[BOX].to_numpy(float)
     box_lb = to_lb(box, res["lb"])
     ratios = [inbox_ratio(A, box_lb, res["lb"]) for A in res["acts"]]
@@ -271,11 +278,13 @@ def fig_layer_flow(res, obj, info):
                 f"{i['C']} Kanäle · Objekt ≈ {cells[0]:.1f}×{cells[1]:.1f} Zellen · "
                 f"<b>Box/Bild-Aktivierung = {ratios[k]:.2f}</b>")
 
-    fig = make_subplots(1, 2, column_widths=[0.6, 0.4], horizontal_spacing=0.06,
+    fig = make_subplots(1, 2, column_widths=[0.6, 0.4], horizontal_spacing=0.14,
                         subplot_titles=("Aktivierungsstärke (L2-Norm über alle Kanäle)",
                                         "Wie stark 'leuchtet' das Objekt? (Box / Bild)"))
-    fig.add_trace(heat(norm01(res["acts"][0], res["lb"]), res["lb"], ACT_SCALE, name="Aktivierung"), 1, 1)
-    image_panel(fig, 1, 1, res["rgb"], box)
+    fig.add_trace(heat(norm01(res["acts"][0], res["lb"]), res["lb"], ACT_SCALE, name="Aktivierung",
+                       opacity=alpha, showscale=True,
+                       cbar=dict(title=dict(text="relative<br>Aktivierung", side="top"), len=0.6, x=-0.01, xanchor="right", thickness=12)), 1, 1)
+    image_panel(fig, 1, 1, res["rgb"], box, gray=gray)
 
     colors = ["#5b7db1" if i["stage"] == "Backbone" else "#d9822b" for i in info]
     hover = [f"L{k} {i['type']} {i['H']}×{i['H']}" for k, i in enumerate(info)]
@@ -292,29 +301,31 @@ def fig_layer_flow(res, obj, info):
                       annotation_text=lab, annotation_position="top left")
     for _, _, _, nl in SCALES:
         fig.add_vline(x=nl, line_dash="dot", line_color="#d9822b", row=1, col=2)
-    fig.update_xaxes(title="Layer (→ Head nach 16 / 19 / 22)", dtick=2, row=1, col=2)
+    fig.update_xaxes(title="Layer (→ Head nach 16 / 19 / 22)", dtick=2, range=[-0.7, 22.7], row=1, col=2)
     fig.update_yaxes(title="mittlere Aktivierung in Box / im Bild", row=1, col=2)
 
     labels = [f"L{k}" for k in range(N_LAYERS)]
     fig.frames = [go.Frame(name=labels[k], traces=[0, 2],
-                           data=[heat(norm01(res["acts"][k], res["lb"]), res["lb"], ACT_SCALE, name="Aktivierung"),
+                           data=[heat(norm01(res["acts"][k], res["lb"]), res["lb"], ACT_SCALE, name="Aktivierung",
+                                      opacity=alpha, showscale=True,
+                                      cbar=dict(title=dict(text="relative<br>Aktivierung", side="top"), len=0.6, x=-0.01, xanchor="right", thickness=12)),
                                  go.Scatter(x=[k], y=[ratios[k]])],
                            layout=go.Layout(title_text=title(k))) for k in range(N_LAYERS)]
     sliders, menus = play_controls(labels, "Layer ")
     fig.update_layout(title_text=title(0), height=620, sliders=sliders, updatemenus=menus,
-                      margin=dict(t=90, b=40), title_font_size=14)
+                      margin=dict(t=90, b=40, l=110), title_font_size=14)
     return fig, ratios
 
 
-def fig_key_layers(res, obj, ratios):
+def fig_key_layers(res, obj, ratios, alpha=0.6, gray=True):
     box = obj[BOX].to_numpy(float)
     ks = list(KEY_LAYERS)
     fig = make_subplots(2, 3, vertical_spacing=0.08, horizontal_spacing=0.02,
                         subplot_titles=[f"{KEY_LAYERS[k]} (L{k}) · Box/Bild {ratios[k]:.2f}" for k in ks])
     for n, k in enumerate(ks):
         r, c = n // 3 + 1, n % 3 + 1
-        fig.add_trace(heat(norm01(res["acts"][k], res["lb"]), res["lb"], ACT_SCALE, name=f"L{k}"), r, c)
-        image_panel(fig, r, c, res["rgb"], box)
+        fig.add_trace(heat(norm01(res["acts"][k], res["lb"]), res["lb"], ACT_SCALE, name=f"L{k}", opacity=alpha), r, c)
+        image_panel(fig, r, c, res["rgb"], box, gray=gray)
     fig.update_layout(height=560, margin=dict(t=40, b=10))
     return fig
 
@@ -575,12 +586,17 @@ st.markdown(f"**Objekt #{obj['obj_id']}** · Bild `{obj['image']}` · GT **{obj[
 tab1, tab2, tab3 = st.tabs(["1 · Durch das Netz", "2 · Entscheidung im Head", "3 · Repräsentationsraum"])
 
 with tab1:
-    fig, ratios = fig_layer_flow(res, obj, info)
+    c1, c2 = st.columns([0.7, 0.3])
+    alpha = c1.slider("Deckkraft der Heatmap", 0.0, 1.0, 0.6, 0.05,
+                      help="0 = nur Bild, 1 = nur Heatmap")
+    gray = c2.toggle("Bild in Graustufen", value=True)
+    fig, ratios = fig_layer_flow(res, obj, info, alpha, gray)
     st.plotly_chart(fig, use_container_width=True)
-    st.caption("Helle Zellen = starke Aktivierung. Die Zellgröße zeigt die Auflösung des Layers: Ein kleines "
+    st.caption("Helle Zellen = starke Aktivierung (pro Layer auf 0–1 normiert). Frühe Layer reagieren auf Kanten, "
+               "spätere auf ganze Objekte. Die Zellgröße zeigt die Auflösung des Layers: Ein kleines "
                "Objekt ist auf P5 (Stride 32) oft kleiner als eine Zelle. Rechts: Liegt die Kurve unter 1, "
                "'leuchtet' das Objekt schwächer als der Bilddurchschnitt – es geht im Feature-Raum unter.")
-    st.plotly_chart(fig_key_layers(res, obj, ratios), use_container_width=True)
+    st.plotly_chart(fig_key_layers(res, obj, ratios, alpha, gray), use_container_width=True)
 
 with tab2:
     d = decision_data(res, obj, name2idx, names)
