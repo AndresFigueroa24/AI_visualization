@@ -1,7 +1,5 @@
 # Phase 2 – What did YOLO26n learn? (AI-aided pair)
 
-Temporary Versions (still German Labels, ...) - New Versions planned for Thursday
-
 Opening the black box of YOLO26n on Pascal VOC2007: how activations evolve through the layers, how the detection head decides, how classes separate in representation space – and what this says about the failure patterns found in Phase I.
 
 ## Files
@@ -10,8 +8,7 @@ Opening the black box of YOLO26n on Pascal VOC2007: how activations evolve throu
 |---|---|
 | `phase2_extract_features.py` | Hooks into YOLO26n and extracts one embedding per ground-truth object and layer (RoI-Align over the GT box), plus box/image activation ratios and a kNN summary. Output: `features/` next to the script. **Run first** – all other scripts except the explorer's views 1 and 2 build on it. |
 | `phase2_yolo_explorer.py` | Interactive Streamlit app with three linked views (see below). |
-| `phase2_min_A.py`, `phase2_min_B.py`, `phase2_min_C.py` | One figure per hypothesis block (small objects / overlap / class confusion), see *Hypothesis figures*. |
-| `phase2_min_common.py` | Shared helpers for the three `phase2_min_*` scripts (finding the features, loading, saving). Not run on its own, but must sit in the same folder. |
+| `phase2_min_ABC.ipynb` | Jupyter notebook with one figure per hypothesis block (small objects / overlap / class confusion), each with explanation, key-number table and result, see *Hypothesis figures*. |
 | `AI_phase2_h2c_figures.py` | Detailed analysis of class confusions (H2-C): confusion pairs, overlap vs. confusion per layer, Grad-CAM for selected cases. |
 
 ## Folder structure
@@ -31,11 +28,8 @@ Data lives **one level above** the script folders; outputs go **next to** each s
 │   ├── features/               # created by phase2_extract_features.py
 │   └── h2c/                    # created by AI_phase2_h2c_figures.py
 └── <figures folder>/           # e.g. 04MIN/
-    ├── phase2_min_common.py
-    ├── phase2_min_A.py
-    ├── phase2_min_B.py
-    ├── phase2_min_C.py
-    └── min_figures/            # created by phase2_min_*.py
+    ├── phase2_min_ABC.ipynb
+    └── min_figures/            # created by the notebook
 ```
 
 `phase1_results.csv` is created by the Phase I prep script (`AI_VIS-Prep-for-PhaseI.py`; set `MAX_IMAGES = None` for the full test set). It needs the columns `image, cls, xmin, ymin, xmax, ymax, status, det_cls`; `size_bucket` is optional (enables the size filter; otherwise derived from the box area).
@@ -47,10 +41,10 @@ The VOC images, `features/` and the generated figures are **not** in the reposit
 Python 3.10+:
 
 ```
-python -m pip install ultralytics streamlit plotly umap-learn
+python -m pip install ultralytics streamlit plotly umap-learn jupyterlab
 ```
 
-`ultralytics` also installs PyTorch and OpenCV (large download on first install); `umap-learn` brings scikit-learn and SciPy.
+`ultralytics` also installs PyTorch and OpenCV (large download on first install); `umap-learn` brings scikit-learn and SciPy; `jupyterlab` is only needed for the notebook.
 
 ## Running
 
@@ -63,10 +57,8 @@ python 01T3/phase2_extract_features.py          # quick test first: --limit 20
 # 2. Interactive explorer
 streamlit run 01T3/phase2_yolo_explorer.py      # opens http://localhost:8501, stop with Ctrl+C
 
-# 3. Hypothesis figures (minimal version)
-python 04MIN/phase2_min_A.py
-python 04MIN/phase2_min_B.py
-python 04MIN/phase2_min_C.py
+# 3. Hypothesis figures (minimal version): open the notebook and run all cells
+jupyter lab 04MIN/phase2_min_ABC.ipynb
 
 # 4. Optional: detailed H2-C analysis
 python 01T3/AI_phase2_h2c_figures.py            # --no-cam: without Grad-CAM; --cases ID ID …: own cases
@@ -90,13 +82,13 @@ Hover any point in view 3 to see its object ID, then enter that ID in the sideba
 
 ## Hypothesis figures (minimal version)
 
-One aspect per hypothesis block, one interactive HTML figure each in `min_figures/` (camera icon = PNG in double resolution for slides). No model run needed – they work on `features/`.
+`phase2_min_ABC.ipynb` picks one aspect per hypothesis block and shows it in one figure, each with an explanation, a table of key numbers and the result. Figures appear inline and are also saved as interactive HTML in `min_figures/` (camera icon = PNG in double resolution for slides). No model run needed – the notebook works on `features/`. Open it with the notebook's folder as working directory (default in JupyterLab, VS Code and PyCharm); it finds `features/` in the sibling folders automatically (override with `FEATURES = "..."` in the setup cell).
 
-| Script | Hypothesis | Aspect shown | Result (full VOC2007 test) |
+| Notebook section → figure | Hypothesis | Aspect shown | Result (full VOC2007 test) |
 |---|---|---|---|
-| `phase2_min_A.py` → `A_small_objects.html` | H2-Aa – small objects are missed because fine features attenuate in deeper layers | Box/image activation of small objects per layer (detected vs. missed) and AUC per layer and size | *Not confirmed as formulated*: the difference appears at the neck outputs L16/L19 (AUC 0.70 / 0.73), not in the deep backbone (0.54) |
-| `phase2_min_B.py` → `B_overlap.html` | H2-Ba – overlapping objects blend in the neck | Excess similarity of overlapping object pairs per layer (in baseline SD) and missed/wrong rate by overlap and size | *Behaviour supported, location not*: overlap increases misses of small/medium objects; blending is strongest in backbone P5, neck P3/P4 blend less |
-| `phase2_min_C.py` → `C_confusion.html` | H2-Ca – similar classes overlap in the penultimate neck layer | Representational overlap vs. confusion rate per class pair, Spearman ρ per layer | *Supported (correlational)*: ρ up to 0.75 at neck P4 (L19) among confused pairs |
+| A → `A_small_objects.html` | H2-Aa – small objects are missed because fine features attenuate in deeper layers | Box/image activation of small objects per layer (detected vs. missed) and AUC per layer and size | *Not confirmed as formulated*: the difference appears at the neck outputs L16/L19 (AUC 0.70 / 0.73), not in the deep backbone (0.54) |
+| B → `B_overlap.html` | H2-Ba – overlapping objects blend in the neck | Excess similarity of overlapping object pairs per layer (in baseline SD) and missed/wrong rate by overlap and size | *Behaviour supported, location not*: overlap increases misses of small/medium objects; blending is strongest in backbone P5, neck P3/P4 blend less |
+| C → `C_confusion.html` | H2-Ca – similar classes overlap in the penultimate neck layer | Representational overlap vs. confusion rate per class pair, Spearman ρ per layer | *Supported (correlational)*: ρ up to 0.75 at neck P4 (L19) among confused pairs |
 
 Common thread: in all three blocks the decisive place is the **neck at P3/P4**, the high-resolution inputs of the detection head.
 
