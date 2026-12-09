@@ -73,7 +73,7 @@ AI_visualization/
 │   │   ├── H3_Andres.ipynb                 # Class confusion
 │   │   └── yolo26n.pt                      # Model weights
 │   └── Phase_2_Presentation/               # Slide deck, Phase 2
-├── ai-interactions/                        # Logged AI prompts (Phase 1)
+├── ai-interactions/                        # Logged AI prompts (Phase 1 & 2)
 ├── ai_reflection_midpoint.md               # Reflection on AI use, Phase 1
 ├── ai_reflection_phase2.md                 # Reflection on AI use, Phase 2
 ├── team-info.json                          # Mandatory course team registration
