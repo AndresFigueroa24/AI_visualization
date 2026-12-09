@@ -1,4 +1,4 @@
-# Behavioral and Diagnostic Analysis of YOLO26n (VIS4AI & AI4VIS)
+# AI & VIS Lab - YOLO26n (VIS4AI & AI4VIS)
 
 **Course:** AI and Visualization Lab (WS26) – Visual Data Science Lab, Johannes Kepler University Linz (JKU)  
 **Repository:** [https\://github.com/AndresFigueroa24/AI\_visualization](https://github.com/AndresFigueroa24/AI_visualization)  
